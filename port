@@ -1,0 +1,384 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="1.0.0"
+
+# ── Colors ───────────────────────────────────────────────────
+BOLD=$'\e[1m' DIM=$'\e[2m' B_OFF=$'\e[22m' RST=$'\e[0m'
+RED=$'\e[31m' GRN=$'\e[32m' YLW=$'\e[33m' CYN=$'\e[36m'
+BG_PAGE=$'\e[48;2;13;17;23m'     BG_CARD=$'\e[48;2;17;24;39m'
+BG_ROW=$'\e[48;2;15;23;42m'      BG_SEL=$'\e[48;2;30;58;138m'
+FG_WHITE=$'\e[38;2;249;250;251m' FG_SLATE=$'\e[38;2;148;163;184m'
+FG_ROW=$'\e[38;2;226;232;240m'   FG_SEL=$'\e[38;2;219;234;254m'
+FG_PORT=$'\e[38;2;74;222;128m'   FG_HINT=$'\e[38;2;75;85;99m'
+FG_KILL=$'\e[38;2;252;165;165m'  FG_KBRD=$'\e[38;2;127;29;29m'
+if [[ ! -t 1 ]]; then
+  BOLD='' DIM='' B_OFF='' RST='' RED='' GRN='' YLW='' CYN=''
+fi
+
+die()  { printf '%s\n' "${RED}error:${RST} $1" >&2; exit 1; }
+warn() { printf '%s\n' "${YLW}$1${RST}" >&2; }
+
+usage() {
+  cat <<EOF
+${BOLD}port${RST} ${DIM}v${VERSION}${RST} — see what's running on any port
+
+${BOLD}USAGE${RST}
+  port                     Interactive port viewer
+  port --list              List all listening ports
+  port <port> [port...]    Show what's on specific port(s)
+  port <port> --kill       Kill process on a port
+
+${BOLD}OPTIONS${RST}
+  -l, --list     Non-interactive list mode
+  -k, --kill     Kill the process on the specified port
+  -f, --force    Skip confirmation when killing
+  -h, --help     Show this help
+  -v, --version  Show version
+
+${BOLD}EXAMPLES${RST}
+  ${DIM}port${RST}                   Interactive port explorer
+  ${DIM}port --list${RST}            List all ports (non-interactive)
+  ${DIM}port 3000${RST}              What's on port 3000?
+  ${DIM}port 3000 8080 5432${RST}    Check multiple ports
+  ${DIM}port 3000 -k${RST}           Kill whatever's on 3000
+EOF
+  exit 0
+}
+
+OS=$(uname -s)
+[[ $OS != Darwin && $OS != Linux ]] && die "Unsupported OS: $OS"
+
+# ── Data collection ──────────────────────────────────────────
+P_PORT=() P_PID=() P_CMD=() P_UP=()
+
+gather_all() {
+  P_PORT=() P_PID=() P_CMD=() P_UP=()
+  local port pid cmd
+  if [[ $OS == Darwin ]]; then
+    while read -r port pid cmd; do
+      [[ -z $port ]] && continue
+      P_PORT+=("$port") P_PID+=("$pid")
+      P_CMD+=("$(ps -o args= -p "$pid" 2>/dev/null || echo "$cmd")")
+      P_UP+=("$(fmt_uptime "$pid")")
+    done < <(lsof -iTCP -sTCP:LISTEN -nP -F pcLn 2>/dev/null | awk '
+      /^p/{pid=substr($0,2)} /^c/{cmd=substr($0,2)} /^L/{user=substr($0,2)}
+      /^n/{split(substr($0,2),a,":"); port=a[length(a)]; if(port+0>0) print port,pid,cmd}
+    ' | sort -t' ' -k1,1n -u)
+  else
+    while read -r port pid; do
+      [[ -z $port ]] && continue
+      P_PORT+=("$port") P_PID+=("$pid")
+      P_CMD+=("$(tr '\0' ' ' </proc/"$pid"/cmdline 2>/dev/null || ps -o args= -p "$pid" 2>/dev/null || echo "?")")
+      P_UP+=("$(fmt_uptime "$pid")")
+    done < <(ss -tlnp 2>/dev/null | awk 'NR>1{
+      split($4,a,":"); port=a[length(a)]; match($0,/pid=([0-9]+)/,m)
+      if(m[1]&&port+0>0) print port,m[1]
+    }' | sort -t' ' -k1,1n -u)
+  fi
+}
+
+gather_port() {
+  local port=$1; P_PORT=() P_PID=() P_CMD=() P_UP=()
+  if [[ $OS == Darwin ]]; then
+    local info
+    info=$(lsof -iTCP:"$port" -sTCP:LISTEN -nP -F pcLn 2>/dev/null | awk '
+      /^p/{pid=substr($0,2)} /^c/{cmd=substr($0,2)}
+      /^n/{n=substr($0,2); if(n~/:'$port'$/) found=1}
+      found&&pid{print pid; print cmd; found=0}') || true
+    [[ -z $info ]] && return 1
+    local pid cmd; { read -r pid; read -r cmd; } <<< "$info"
+    P_PORT+=("$port") P_PID+=("$pid")
+    P_CMD+=("$(ps -o args= -p "$pid" 2>/dev/null || echo "$cmd")")
+  else
+    local pid
+    pid=$(ss -tlnp "sport = :$port" 2>/dev/null | awk 'NR>1{match($0,/pid=([0-9]+)/,m); if(m[1]){print m[1]; exit}}')
+    [[ -z $pid ]] && return 1
+    P_PORT+=("$port") P_PID+=("$pid")
+    P_CMD+=("$(tr '\0' ' ' </proc/"$pid"/cmdline 2>/dev/null || echo "?")")
+  fi
+  P_UP+=("$(fmt_uptime "${P_PID[0]}")")
+}
+
+trunc() {
+  local s=$1 max=$2
+  ((${#s} > max)) && s="${s:0:$((max-1))}…"
+  printf '%s' "$s"
+}
+
+# ── Uptime ───────────────────────────────────────────────────
+fmt_uptime() {
+  local etime; etime=$(ps -o etime= -p "$1" 2>/dev/null | tr -d ' ') || { echo "?"; return; }
+  [[ -z $etime ]] && { echo "?"; return; }
+  local d=0 h=0 m=0 s=0
+  [[ $etime == *-* ]] && { d=${etime%%-*}; etime=${etime#*-}; }
+  IFS=: read -ra p <<< "$etime"
+  case ${#p[@]} in 3) h=${p[0]} m=${p[1]} s=${p[2]};; 2) m=${p[0]} s=${p[1]};; 1) s=${p[0]};; esac
+  d=$((10#$d)) h=$((10#$h)) m=$((10#$m)) s=$((10#$s))
+  if ((d>0)); then printf "%dd %dh" $d $h; elif ((h>0)); then printf "%dh %dm" $h $m
+  elif ((m>0)); then printf "%dm" $m; else printf "%ds" $s; fi
+}
+
+# ── Non-interactive modes ────────────────────────────────────
+list_header() {
+  printf " ${DIM}%-7s %-7s %-9s %-10s %s${RST}\n" "PORT" "PID" "USER" "UPTIME" "COMMAND"
+  printf " ${DIM}%-7s %-7s %-9s %-10s %s${RST}\n" "───────" "───────" "─────────" "──────────" "───────"
+}
+
+print_list_row() {
+  local idx=$1 cols=$2
+  local user; user=$(ps -o user= -p "${P_PID[$idx]}" 2>/dev/null || echo "?")
+  printf " ${CYN}%-7s${RST} ${BOLD}%-7s${RST} ${GRN}%-9s${RST} ${DIM}%-10s${RST} %s\n" \
+    "${P_PORT[$idx]}" "${P_PID[$idx]}" "$user" "${P_UP[$idx]}" \
+    "$(trunc "${P_CMD[$idx]}" $((cols-50)))"
+}
+
+list_mode() {
+  gather_all
+  ((${#P_PORT[@]} == 0)) && { warn "No listening ports found (try sudo)"; exit 0; }
+  list_header
+  local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 120)}
+  for i in "${!P_PORT[@]}"; do print_list_row "$i" "$cols"; done
+}
+
+show_ports() {
+  list_header
+  local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 120)}
+  for port in "$@"; do
+    if gather_port "$port"; then
+      print_list_row 0 "$cols"
+    else
+      printf " ${DIM}%-7s${RST} ${DIM}—${RST}  Nothing listening\n" "$port"
+    fi
+  done
+}
+
+kill_port() {
+  local port=$1 force=$2
+  gather_port "$port" || { warn "Nothing listening on port $port"; exit 0; }
+  if [[ $force != true ]]; then
+    printf "Kill PID ${BOLD}%s${RST} ${DIM}(%s)${RST} on port ${CYN}%s${RST}? [y/N] " "${P_PID[0]}" "${P_CMD[0]}" "$port"
+    read -r ans; [[ $ans =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+  fi
+  do_kill "${P_PID[0]}" "$port"
+}
+
+do_kill() {
+  local pid=$1 port=$2
+  kill "$pid" 2>/dev/null || die "Failed to kill PID $pid — permission denied (try sudo)"
+  local i=0; while ((i<30)) && kill -0 "$pid" 2>/dev/null; do sleep 0.1; ((++i)); done
+  if kill -0 "$pid" 2>/dev/null; then
+    warn "Process didn't exit, sending SIGKILL..."
+    kill -9 "$pid" 2>/dev/null || die "Failed to kill PID $pid (try sudo)"
+  fi
+  printf "${GRN}✓${RST} Killed PID %s on port %s\n" "$pid" "$port"
+}
+
+# ── Interactive TUI ──────────────────────────────────────────
+tui_cleanup() {
+  printf '\e[0m'
+  tput cnorm 2>/dev/null
+  stty sane 2>/dev/null
+  printf '\e[?1049l'
+}
+
+read_key() {
+  local k; IFS= read -rsn1 k
+  case "$k" in
+    $'\e') read -rsn2 -t 0.1 k
+      case "$k" in '[A') echo up;; '[B') echo down;; *) echo esc;; esac ;;
+    k|K) echo kill;; q|Q) echo quit;; y|Y) echo yes;;
+    n|N) echo no;; '') echo enter;; *) echo other;;
+  esac
+}
+
+draw() {
+  local sel=$1 km=$2
+  local rows cols
+  rows=$(tput lines); cols=$(tput cols)
+  local mc=$((cols - 31)); ((mc < 10)) && mc=10
+  local ln=0 buf=""
+  local EK=$'\e[K' NL=$'\n'
+  local INDENT="        "
+
+  buf+=$'\e[H'  # cursor home
+
+  # ── Card: top padding ──
+  buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+
+  # ── Card: title ──
+  local cnt="${#P_PORT[@]} ports" pad
+  printf -v pad '%*s' "$((cols - 6 - ${#cnt}))" ""
+  buf+="${BG_CARD}  ${BOLD}${FG_WHITE}port${B_OFF}${pad}${FG_SLATE}${cnt}${B_OFF}${EK}${NL}"
+  ((++ln))
+
+  # ── Card: spacing ──
+  buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+
+  # ── Table header: PORT  COMMAND  UPTIME  PID ──
+  local hdr_port hdr_rest
+  printf -v hdr_port '%-8s' "PORT"
+  printf -v hdr_rest '%-*s %-8s %-8s' "$mc" "COMMAND" "UPTIME" "PID"
+  buf+="${BG_CARD}   ${BOLD}${FG_PORT}${hdr_port}${FG_SLATE}${hdr_rest}${B_OFF}${EK}${NL}"
+  ((++ln))
+
+  # ── Display lines per row: 1 for all, multi-line for selected ──
+  local -a row_lines
+  local sel_lines=1
+  for ((i=0; i < ${#P_PORT[@]}; i++)); do
+    if ((i == sel)); then
+      sel_lines=$(( (${#P_CMD[$i]} + mc - 1) / mc ))
+      ((sel_lines < 1)) && sel_lines=1
+      row_lines[$i]=$sel_lines
+    else
+      row_lines[$i]=1
+    fi
+  done
+
+  # ── Scroll: find start so selected row is visible ──
+  local avail=$((rows - ln - 6))
+  ((avail < 1)) && avail=1
+  local start=0
+  while true; do
+    local total=0
+    for ((i=start; i <= sel; i++)); do
+      total=$((total + row_lines[i]))
+    done
+    if ((total <= avail)); then break; fi
+    ((++start))
+    ((start > sel)) && break
+  done
+
+  # ── Table rows ──
+  local drawn=0 i cmd chunk_f port_f tail_f bg fg
+  for ((i=start; i < ${#P_PORT[@]}; i++)); do
+    if ((drawn + row_lines[i] > avail)); then break; fi
+    cmd="${P_CMD[$i]}"
+    printf -v port_f '%-8s' "${P_PORT[$i]}"
+    printf -v tail_f ' %-8s %-8s' "${P_UP[$i]}" "${P_PID[$i]}"
+
+    if ((i == sel)); then
+      # Selected: full command, wrapped across lines
+      printf -v chunk_f '%-*s' "$mc" "${cmd:0:mc}"
+      buf+="${BG_SEL}   ${FG_PORT}${BOLD}${port_f}${B_OFF}${FG_SEL}${chunk_f}${tail_f}${EK}${NL}"
+      ((++ln)); ((++drawn))
+      local off=$mc
+      while ((off < ${#cmd})); do
+        printf -v chunk_f '%-*s' "$mc" "${cmd:off:mc}"
+        buf+="${BG_SEL}   ${INDENT}${FG_SEL}${chunk_f}${EK}${NL}"
+        ((++ln)); ((++drawn))
+        off=$((off + mc))
+      done
+    else
+      # Non-selected: single line, truncated with ellipsis
+      ((${#cmd} > mc)) && cmd="${cmd:0:$((mc-1))}…"
+      printf -v chunk_f '%-*s' "$mc" "$cmd"
+      buf+="${BG_ROW}   ${FG_PORT}${port_f}${FG_ROW}${chunk_f}${tail_f}${EK}${NL}"
+      ((++ln)); ((++drawn))
+    fi
+  done
+
+  # ── Card: spacing after table ──
+  buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+
+  # ── Kill bar / success message ──
+  if [[ $km == true ]]; then
+    buf+="${BG_CARD}  ${FG_KBRD}│ ${FG_KILL}Kill PID ${P_PID[$sel]}? [y/N]${EK}${NL}"
+    ((++ln))
+    buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+  elif [[ -n ${killed_msg:-} ]]; then
+    buf+="${BG_CARD}  ${FG_PORT}${killed_msg}${EK}${NL}"
+    ((++ln))
+    buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+  fi
+
+  # ── Card: hint bar ──
+  buf+="${BG_CARD}  ${FG_HINT}↑↓ select · K kill · Q quit${EK}${NL}"
+  ((++ln))
+
+  # ── Card: bottom padding ──
+  buf+="${BG_CARD}${EK}${NL}"; ((++ln))
+
+  # ── Fill rest of screen with page bg ──
+  for ((j=ln; j < rows; j++)); do
+    buf+="${BG_PAGE}${EK}${NL}"
+  done
+
+  # Single atomic write — no flicker
+  printf '%s' "$buf"
+}
+
+interactive() {
+  [[ ! -t 0 ]] && { list_mode; return; }
+  gather_all
+  ((${#P_PORT[@]} == 0)) && { warn "No listening ports found (try sudo)"; exit 0; }
+
+  trap tui_cleanup EXIT
+  printf '\e[?1049h'  # alternate screen buffer
+  tput civis           # hide cursor
+  stty -echo -icanon min 1 time 0
+
+  local sel=0 kill_mode=false killed_msg=""
+  while true; do
+    draw "$sel" "$kill_mode"
+    local key; key=$(read_key)
+    if [[ $kill_mode == true ]]; then
+      case "$key" in
+        yes)
+          local pid=${P_PID[$sel]} port=${P_PORT[$sel]}
+          kill "$pid" 2>/dev/null || true
+          local j=0; while ((j<30)) && kill -0 "$pid" 2>/dev/null; do sleep 0.1; ((++j)); done
+          kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+          kill_mode=false
+          # Brief flash of success, then refresh
+          killed_msg="✓ Killed PID ${pid} on port ${port}"
+          draw "$sel" false
+          sleep 0.4
+          killed_msg=""
+          gather_all
+          if ((${#P_PORT[@]} == 0)); then
+            # All ports gone — show empty state briefly, then exit
+            draw 0 false; sleep 1; break
+          fi
+          if ((sel >= ${#P_PORT[@]})); then sel=$((${#P_PORT[@]} - 1)); fi
+          ;;
+        *) kill_mode=false ;;
+      esac
+    else
+      case "$key" in
+        up)         if ((sel > 0)); then sel=$((sel - 1)); fi ;;
+        down)       if ((sel < ${#P_PORT[@]} - 1)); then sel=$((sel + 1)); fi ;;
+        kill|enter) kill_mode=true ;;
+        quit|esc)   break ;;
+      esac
+    fi
+  done
+}
+
+# ── Main ─────────────────────────────────────────────────────
+KILL=false FORCE=false LIST=false
+PORTS=()
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)    usage ;;
+    -v|--version) echo "port $VERSION"; exit 0 ;;
+    -k|--kill)    KILL=true ;;
+    -f|--force)   FORCE=true ;;
+    -l|--list)    LIST=true ;;
+    -*)           die "Unknown option: $arg (see port --help)" ;;
+    *)            [[ $arg =~ ^[0-9]+$ ]] || die "Invalid port: $arg"
+                  ((arg >= 1 && arg <= 65535)) || die "Port out of range: $arg (1-65535)"
+                  PORTS+=("$arg") ;;
+  esac
+done
+
+if [[ ${#PORTS[@]} -eq 0 ]]; then
+  $KILL && die "Specify a port to kill (e.g. port 3000 -k)"
+  if $LIST; then list_mode; else interactive; fi
+  exit 0
+fi
+if $KILL; then
+  ((${#PORTS[@]} > 1)) && die "Can only kill one port at a time"
+  kill_port "${PORTS[0]}" "$FORCE"; exit 0
+fi
+show_ports "${PORTS[@]}"

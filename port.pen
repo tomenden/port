@@ -1,0 +1,377 @@
+{
+  "version": "2.9",
+  "children": [
+    {
+      "type": "frame",
+      "id": "bi8Au",
+      "x": 0,
+      "y": 0,
+      "name": "Frame",
+      "clip": true,
+      "width": 600,
+      "fill": "#0D1117",
+      "gap": 24,
+      "padding": 24,
+      "children": [
+        {
+          "type": "frame",
+          "id": "xmY2e",
+          "name": "Primary Experience",
+          "clip": true,
+          "width": "fill_container",
+          "fill": "#111827",
+          "cornerRadius": 16,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 20,
+          "children": [
+            {
+              "type": "frame",
+              "id": "TRePE",
+              "name": "topBar",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "RZYhj",
+                  "name": "titleWrap",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "LQeMa",
+                      "name": "title",
+                      "fill": "#F9FAFB",
+                      "content": "port",
+                      "fontFamily": "Inter",
+                      "fontSize": 20,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "t2vIy",
+                  "name": "summary",
+                  "fill": "#64748B",
+                  "content": "3 ports",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "HzP8f",
+              "name": "table",
+              "clip": true,
+              "width": "fill_container",
+              "fill": "#0B1220",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "zNc1m",
+                  "name": "headerRow",
+                  "width": "fill_container",
+                  "fill": "#111827",
+                  "cornerRadius": 8,
+                  "gap": 8,
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "4vCWv",
+                      "name": "hPort",
+                      "fill": "#4ADE80",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "PORT",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QmDAV",
+                      "name": "hCmd",
+                      "fill": "#94A3B8",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "COMMAND",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dgUFl",
+                      "name": "hUptime",
+                      "fill": "#94A3B8",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "UPTIME",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HMOgq",
+                      "name": "hPid",
+                      "fill": "#94A3B8",
+                      "textGrowth": "fixed-width",
+                      "width": 80,
+                      "content": "PID",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WKeD7",
+                  "name": "row1",
+                  "width": "fill_container",
+                  "fill": "#1E3A8A",
+                  "cornerRadius": 8,
+                  "gap": 8,
+                  "padding": 10,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "HHAFV",
+                      "name": "r1a",
+                      "fill": "#4ADE80",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "5199",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Mdrpu",
+                      "name": "r1e",
+                      "fill": "#DBEAFE",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "node ~/projects/app/node_modules/.bin/vite --port 5199 --host 127.0.0.1",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Tl18f",
+                      "name": "r1d",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "2h 14m",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "IxHgI",
+                      "name": "r1b",
+                      "fill": "#DBEAFE",
+                      "textGrowth": "fixed-width",
+                      "width": 80,
+                      "content": "36899",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "0tU7M",
+                  "name": "row2",
+                  "width": "fill_container",
+                  "fill": "#0F172A",
+                  "cornerRadius": 8,
+                  "gap": 8,
+                  "padding": 10,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "zkh5B",
+                      "name": "r2a",
+                      "fill": "#4ADE80",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "5000",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "lRpgh",
+                      "name": "r2e",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "/System/Library/CoreServices/ControlCenter",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "4R2aM",
+                      "name": "r2d",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "3d 7h",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "4IJII",
+                      "name": "r2b",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": 80,
+                      "content": "760",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "t1XS2",
+                  "name": "row3",
+                  "width": "fill_container",
+                  "fill": "#0F172A",
+                  "cornerRadius": 8,
+                  "gap": 8,
+                  "padding": 10,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "eayTO",
+                      "name": "r3a",
+                      "fill": "#4ADE80",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "8769",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "IEwgq",
+                      "name": "r3e",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "/Applications/Okta Verify.app/Contents/MacOS/OktaVerify",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "IJnVa",
+                      "name": "r3d",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": 70,
+                      "content": "1d 12h",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "3wD7p",
+                      "name": "r3b",
+                      "fill": "#E2E8F0",
+                      "textGrowth": "fixed-width",
+                      "width": 80,
+                      "content": "77650",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "rCL0c",
+              "name": "killBar",
+              "width": "fill_container",
+              "fill": "#111827",
+              "cornerRadius": 10,
+              "stroke": {
+                "thickness": 1,
+                "fill": "#7F1D1D"
+              },
+              "padding": [
+                10,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "J6LcN",
+                  "name": "killPrompt",
+                  "fill": "#FCA5A5",
+                  "content": "Kill PID 36899? [y/N]",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "U0guI",
+              "name": "hint",
+              "fill": "#4B5563",
+              "content": "↑↓ select · K kill · Q quit",
+              "fontFamily": "Inter",
+              "fontSize": 11,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "note",
+      "id": "9W8bx",
+      "x": -250,
+      "y": 240,
+      "width": 250,
+      "height": 290,
+      "content": "Kill bar should be visible only after pressing enter or K on an item"
+    }
+  ]
+}
